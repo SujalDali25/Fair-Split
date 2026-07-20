@@ -1,0 +1,839 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Fair Split — Smart Receipt Splitter</title>
+  <meta name="description" content="Upload a restaurant receipt and describe who had what. Fair Split calculates an accurate, fair per-person breakdown with tax, service charges, and discounts." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    /* ── Reset & Base ─────────────────────────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:         #0d0f14;
+      --surface:    #161920;
+      --surface2:   #1e2230;
+      --border:     #2a2f3f;
+      --accent:     #6c63ff;
+      --accent2:    #a78bfa;
+      --green:      #22c55e;
+      --red:        #ef4444;
+      --amber:      #f59e0b;
+      --blue:       #3b82f6;
+      --text:       #e8eaf0;
+      --muted:      #8b93a8;
+      --radius:     14px;
+      --radius-sm:  8px;
+    }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      font-family: 'Inter', system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      line-height: 1.6;
+    }
+
+    /* ── Animated gradient background ────────────────────────────────────── */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background:
+        radial-gradient(ellipse 80% 60% at 20% 10%, rgba(108,99,255,.12) 0%, transparent 60%),
+        radial-gradient(ellipse 60% 50% at 80% 90%, rgba(167,139,250,.08) 0%, transparent 60%);
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* ── Layout ───────────────────────────────────────────────────────────── */
+    .wrapper {
+      position: relative;
+      z-index: 1;
+      max-width: 860px;
+      margin: 0 auto;
+      padding: 40px 20px 80px;
+    }
+
+    /* ── Header ───────────────────────────────────────────────────────────── */
+    header {
+      text-align: center;
+      margin-bottom: 48px;
+    }
+    .logo-icon {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 64px; height: 64px;
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      border-radius: 18px;
+      font-size: 28px;
+      margin-bottom: 20px;
+      box-shadow: 0 8px 32px rgba(108,99,255,.35);
+      animation: float 4s ease-in-out infinite;
+    }
+    @keyframes float {
+      0%,100% { transform: translateY(0); }
+      50%      { transform: translateY(-6px); }
+    }
+    h1 {
+      font-size: clamp(2rem, 5vw, 3rem);
+      font-weight: 800;
+      background: linear-gradient(135deg, #fff 30%, var(--accent2));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      letter-spacing: -1px;
+    }
+    .tagline {
+      margin-top: 10px;
+      color: var(--muted);
+      font-size: .95rem;
+    }
+
+    /* ── Card ─────────────────────────────────────────────────────────────── */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 28px;
+      margin-bottom: 24px;
+      transition: border-color .2s;
+    }
+    .card:hover { border-color: rgba(108,99,255,.3); }
+
+    .card-title {
+      font-size: .75rem;
+      font-weight: 700;
+      letter-spacing: 1.2px;
+      text-transform: uppercase;
+      color: var(--accent2);
+      margin-bottom: 16px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .card-title::before {
+      content: '';
+      display: inline-block;
+      width: 3px; height: 14px;
+      background: var(--accent);
+      border-radius: 2px;
+    }
+
+    /* ── Form elements ────────────────────────────────────────────────────── */
+    label {
+      display: block;
+      font-size: .85rem;
+      color: var(--muted);
+      margin-bottom: 8px;
+      font-weight: 500;
+    }
+
+    input[type="file"],
+    textarea {
+      width: 100%;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      color: var(--text);
+      font-family: inherit;
+      font-size: .9rem;
+      transition: border-color .2s, box-shadow .2s;
+      outline: none;
+    }
+    input[type="file"]:focus,
+    textarea:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(108,99,255,.18);
+    }
+
+    /* File drop zone */
+    .drop-zone {
+      border: 2px dashed var(--border);
+      border-radius: var(--radius-sm);
+      padding: 32px 20px;
+      text-align: center;
+      cursor: pointer;
+      transition: all .2s;
+      position: relative;
+      overflow: hidden;
+    }
+    .drop-zone:hover, .drop-zone.drag-over {
+      border-color: var(--accent);
+      background: rgba(108,99,255,.05);
+    }
+    .drop-zone input[type="file"] {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      cursor: pointer;
+      width: 100%;
+      height: 100%;
+      border: none;
+    }
+    .drop-zone-icon { font-size: 36px; margin-bottom: 10px; display: block; }
+    .drop-zone-text { color: var(--muted); font-size: .9rem; }
+    .drop-zone-text strong { color: var(--accent2); }
+    #file-name {
+      margin-top: 10px;
+      font-size: .8rem;
+      color: var(--green);
+      display: none;
+    }
+    #preview-img {
+      display: none;
+      max-width: 100%;
+      max-height: 200px;
+      object-fit: contain;
+      border-radius: var(--radius-sm);
+      margin-top: 14px;
+      border: 1px solid var(--border);
+    }
+
+    textarea {
+      padding: 14px;
+      min-height: 110px;
+      resize: vertical;
+    }
+
+    /* ── Button ───────────────────────────────────────────────────────────── */
+    #submit-btn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      width: 100%;
+      padding: 16px;
+      border: none;
+      border-radius: var(--radius-sm);
+      background: linear-gradient(135deg, var(--accent), #8b5cf6);
+      color: #fff;
+      font-family: inherit;
+      font-size: 1rem;
+      font-weight: 700;
+      cursor: pointer;
+      letter-spacing: .3px;
+      transition: opacity .2s, transform .1s, box-shadow .2s;
+      box-shadow: 0 4px 20px rgba(108,99,255,.4);
+    }
+    #submit-btn:hover:not(:disabled) {
+      opacity: .9;
+      transform: translateY(-1px);
+      box-shadow: 0 8px 28px rgba(108,99,255,.5);
+    }
+    #submit-btn:active:not(:disabled) { transform: translateY(0); }
+    #submit-btn:disabled {
+      opacity: .55;
+      cursor: not-allowed;
+    }
+
+    /* Spinner */
+    .spinner {
+      width: 18px; height: 18px;
+      border: 2px solid rgba(255,255,255,.3);
+      border-top-color: #fff;
+      border-radius: 50%;
+      animation: spin .7s linear infinite;
+      display: none;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    #submit-btn.loading .spinner { display: block; }
+    #submit-btn.loading .btn-text::after { content: '...'; }
+
+    /* ── Alert boxes ──────────────────────────────────────────────────────── */
+    .alert {
+      border-radius: var(--radius-sm);
+      padding: 14px 16px;
+      margin-bottom: 16px;
+      font-size: .875rem;
+      line-height: 1.6;
+      display: none;
+      animation: fadeIn .3s ease;
+    }
+    .alert.show { display: block; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+    .alert-error {
+      background: rgba(239,68,68,.1);
+      border: 1px solid rgba(239,68,68,.35);
+      color: #fca5a5;
+    }
+    .alert-warning {
+      background: rgba(245,158,11,.08);
+      border: 1px solid rgba(245,158,11,.3);
+      color: #fcd34d;
+    }
+    .alert-info {
+      background: rgba(59,130,246,.08);
+      border: 1px solid rgba(59,130,246,.3);
+      color: #93c5fd;
+    }
+    .alert-success {
+      background: rgba(34,197,94,.08);
+      border: 1px solid rgba(34,197,94,.3);
+      color: #86efac;
+    }
+
+    .alert-title {
+      font-weight: 700;
+      margin-bottom: 6px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .alert ul { padding-left: 18px; margin-top: 4px; }
+    .alert li { margin-bottom: 2px; }
+
+    /* ── Result section ───────────────────────────────────────────────────── */
+    #results { display: none; }
+    #results.show { display: block; }
+
+    /* Summary bar */
+    .summary-bar {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+    .summary-stat {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 16px;
+      text-align: center;
+    }
+    .summary-stat .stat-label {
+      font-size: .72rem;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+    .summary-stat .stat-value {
+      font-size: 1.4rem;
+      font-weight: 800;
+      color: var(--text);
+    }
+    .summary-stat .stat-value.green { color: var(--green); }
+    .summary-stat .stat-value.red   { color: var(--red); }
+    .summary-stat .stat-value.accent { color: var(--accent2); }
+
+    /* Per-person table */
+    .table-wrap { overflow-x: auto; border-radius: var(--radius-sm); }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: .875rem;
+    }
+    thead tr {
+      background: var(--surface2);
+    }
+    th {
+      padding: 12px 14px;
+      text-align: left;
+      font-size: .72rem;
+      text-transform: uppercase;
+      letter-spacing: .8px;
+      color: var(--muted);
+      font-weight: 700;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+    th:not(:first-child) { text-align: right; }
+    td {
+      padding: 14px;
+      border-bottom: 1px solid rgba(255,255,255,.04);
+      vertical-align: top;
+    }
+    td:not(:first-child) { text-align: right; }
+    tr:last-child td { border-bottom: none; }
+    tbody tr {
+      transition: background .15s;
+    }
+    tbody tr:hover { background: rgba(255,255,255,.025); }
+
+    .person-name {
+      font-weight: 700;
+      color: var(--text);
+      margin-bottom: 4px;
+    }
+    .person-items {
+      font-size: .78rem;
+      color: var(--muted);
+      line-height: 1.5;
+    }
+    .person-items span {
+      display: inline-block;
+      background: rgba(108,99,255,.12);
+      border: 1px solid rgba(108,99,255,.2);
+      color: var(--accent2);
+      border-radius: 4px;
+      padding: 1px 6px;
+      margin: 2px 2px 0 0;
+      font-size: .72rem;
+    }
+    .total-cell {
+      font-size: 1rem;
+      font-weight: 800;
+      color: var(--text);
+    }
+    .discount-cell { color: var(--green); }
+
+    /* tfoot */
+    tfoot tr {
+      background: var(--surface2);
+    }
+    tfoot td {
+      font-weight: 700;
+      color: var(--accent2);
+      border-top: 1px solid var(--border);
+      border-bottom: none;
+    }
+
+    /* ── Settle-up cards ──────────────────────────────────────────────────── */
+    .settle-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .settle-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 14px 16px;
+      animation: fadeIn .3s ease both;
+    }
+    .settle-item:nth-child(2) { animation-delay: .05s; }
+    .settle-item:nth-child(3) { animation-delay: .1s; }
+    .settle-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: .9rem;
+    }
+    .settle-from {
+      font-weight: 700;
+      color: var(--red);
+    }
+    .settle-to {
+      font-weight: 700;
+      color: var(--green);
+    }
+    .settle-arrow { color: var(--muted); font-size: .8rem; }
+    .settle-amount {
+      font-weight: 800;
+      font-size: 1.05rem;
+      color: var(--text);
+    }
+
+    /* ── Recon badge ──────────────────────────────────────────────────────── */
+    .recon-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: .8rem;
+      font-weight: 700;
+    }
+    .recon-badge.ok {
+      background: rgba(34,197,94,.12);
+      border: 1px solid rgba(34,197,94,.3);
+      color: var(--green);
+    }
+    .recon-badge.fail {
+      background: rgba(239,68,68,.1);
+      border: 1px solid rgba(239,68,68,.3);
+      color: var(--red);
+    }
+
+    /* Section heading */
+    .section-heading {
+      font-size: .72rem;
+      font-weight: 700;
+      letter-spacing: 1.2px;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 14px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    /* ── Footer ───────────────────────────────────────────────────────────── */
+    footer {
+      text-align: center;
+      margin-top: 60px;
+      color: var(--muted);
+      font-size: .78rem;
+    }
+
+    /* ── Responsive ───────────────────────────────────────────────────────── */
+    @media (max-width: 600px) {
+      .card { padding: 20px; }
+      th, td { padding: 10px; }
+      .summary-stat .stat-value { font-size: 1.1rem; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrapper">
+
+    <!-- ── Header ─────────────────────────────────────────────────────────── -->
+    <header>
+      <div class="logo-icon">🧾</div>
+      <h1>Fair Split</h1>
+      <p class="tagline">Upload a receipt · Describe who had what · Get a fair, reconciled breakdown</p>
+    </header>
+
+    <!-- ── Input Form ──────────────────────────────────────────────────────── -->
+    <div class="card" id="form-card">
+      <div class="card-title">Receipt Image</div>
+      <div class="drop-zone" id="drop-zone">
+        <input type="file" id="receipt-file" accept="image/*" />
+        <span class="drop-zone-icon">📷</span>
+        <div class="drop-zone-text">
+          <strong>Click to upload</strong> or drag & drop<br/>
+          <small>JPEG, PNG, WEBP — any restaurant receipt</small>
+        </div>
+        <div id="file-name"></div>
+      </div>
+      <img id="preview-img" alt="Receipt preview" />
+    </div>
+
+    <div class="card">
+      <div class="card-title">Who Had What</div>
+      <label for="description">Plain-English description — name people, describe what they ate, and say who paid</label>
+      <textarea
+        id="description"
+        placeholder='e.g. "Three of us — Ravi, Neha, Sameer. Ravi had the cappuccino and the sandwich. Neha had the pasta and the lime soda. Sameer had the brownie. Sameer paid."'
+      ></textarea>
+    </div>
+
+    <button id="submit-btn" type="button">
+      <div class="spinner"></div>
+      <span class="btn-text">✨ Split the Bill</span>
+    </button>
+
+    <!-- ── Error / Warnings ────────────────────────────────────────────────── -->
+    <div class="alert alert-error" id="alert-error">
+      <div class="alert-title">⚠️ Error</div>
+      <span id="error-msg"></span>
+    </div>
+
+    <!-- ── Results ─────────────────────────────────────────────────────────── -->
+    <div id="results">
+
+      <!-- flags -->
+      <div class="alert alert-warning" id="alert-flags">
+        <div class="alert-title">🚩 Flags — review before trusting these numbers</div>
+        <ul id="flags-list"></ul>
+      </div>
+
+      <!-- assumptions -->
+      <div class="alert alert-info" id="alert-assumptions">
+        <div class="alert-title">💡 Assumptions made</div>
+        <ul id="assumptions-list"></ul>
+      </div>
+
+      <!-- summary bar -->
+      <div class="summary-bar">
+        <div class="summary-stat">
+          <div class="stat-label">Grand Total</div>
+          <div class="stat-value accent" id="stat-grand">—</div>
+        </div>
+        <div class="summary-stat">
+          <div class="stat-label">Paid By</div>
+          <div class="stat-value" id="stat-paidby">—</div>
+        </div>
+        <div class="summary-stat">
+          <div class="stat-label">People</div>
+          <div class="stat-value" id="stat-people">—</div>
+        </div>
+        <div class="summary-stat">
+          <div class="stat-label">Reconciliation</div>
+          <div class="stat-value" id="stat-recon">—</div>
+        </div>
+      </div>
+
+      <!-- per-person table -->
+      <div class="card">
+        <div class="card-title">Per-Person Breakdown</div>
+        <div class="table-wrap">
+          <table id="breakdown-table">
+            <thead>
+              <tr>
+                <th>Person / Items</th>
+                <th>Subtotal</th>
+                <th>Tax</th>
+                <th>Service</th>
+                <th>Discount</th>
+                <th>Total</th>
+              </tr>
+            </thead>
+            <tbody id="breakdown-body"></tbody>
+            <tfoot id="breakdown-foot"></tfoot>
+          </table>
+        </div>
+      </div>
+
+      <!-- settle-up -->
+      <div class="card" id="settle-card">
+        <div class="card-title">Settle Up</div>
+        <div class="settle-list" id="settle-list"></div>
+      </div>
+
+      <!-- reconciliation detail -->
+      <div class="alert alert-success" id="alert-recon-ok" style="display:none;">
+        <div class="alert-title">✅ Reconciliation passed</div>
+        Sum of all person totals matches the printed grand total.
+      </div>
+      <div class="alert alert-error" id="alert-recon-fail" style="display:none;">
+        <div class="alert-title">❌ Reconciliation failed</div>
+        <span id="recon-detail"></span>
+      </div>
+
+    </div><!-- /#results -->
+
+    <footer>
+      Built for the Fi Money "Fair Split" assignment &nbsp;·&nbsp; AI extracts · Code computes
+    </footer>
+  </div><!-- /.wrapper -->
+
+  <script>
+    // ── State ──────────────────────────────────────────────────────────────
+    let base64Image = null;
+
+    // ── File upload & preview ──────────────────────────────────────────────
+    const fileInput  = document.getElementById('receipt-file');
+    const dropZone   = document.getElementById('drop-zone');
+    const fileNameEl = document.getElementById('file-name');
+    const previewImg = document.getElementById('preview-img');
+
+    function handleFile(file) {
+      if (!file || !file.type.startsWith('image/')) return;
+      fileNameEl.textContent = `✓ ${file.name}`;
+      fileNameEl.style.display = 'block';
+
+      const reader = new FileReader();
+      reader.onload = e => {
+        const dataUrl = e.target.result;
+        // Strip the data:...;base64, prefix
+        base64Image = dataUrl.split(',')[1];
+        previewImg.src = dataUrl;
+        previewImg.style.display = 'block';
+      };
+      reader.readAsDataURL(file);
+    }
+
+    fileInput.addEventListener('change', () => handleFile(fileInput.files[0]));
+
+    dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('drag-over'); });
+    dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+    dropZone.addEventListener('drop', e => {
+      e.preventDefault();
+      dropZone.classList.remove('drag-over');
+      handleFile(e.dataTransfer.files[0]);
+    });
+
+    // ── Helpers ────────────────────────────────────────────────────────────
+    function rupee(n) {
+      return `₹${Number(n).toLocaleString('en-IN')}`;
+    }
+    function show(el, cls) {
+      el.style.display = '';
+      el.classList.add(cls || 'show');
+    }
+    function hide(el) {
+      el.style.display = 'none';
+      el.classList.remove('show');
+    }
+    function clearResults() {
+      hide(document.getElementById('results'));
+      hide(document.getElementById('alert-error'));
+      hide(document.getElementById('alert-flags'));
+      hide(document.getElementById('alert-assumptions'));
+      hide(document.getElementById('alert-recon-ok'));
+      hide(document.getElementById('alert-recon-fail'));
+    }
+
+    // ── Submit ─────────────────────────────────────────────────────────────
+    document.getElementById('submit-btn').addEventListener('click', async () => {
+      clearResults();
+
+      const description = document.getElementById('description').value.trim();
+      if (!base64Image) {
+        showError('Please upload a receipt image.'); return;
+      }
+      if (!description) {
+        showError('Please enter a description of who had what.'); return;
+      }
+
+      setLoading(true);
+
+      try {
+        const resp = await fetch('/api/split', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ receipt_base64: base64Image, description }),
+        });
+        const data = await resp.json();
+
+        if (!resp.ok || data.error) {
+          showError(data.detail || data.error || 'API error');
+          return;
+        }
+        renderResults(data);
+      } catch (err) {
+        showError(`Network error: ${err.message}`);
+      } finally {
+        setLoading(false);
+      }
+    });
+
+    function setLoading(on) {
+      const btn = document.getElementById('submit-btn');
+      btn.disabled = on;
+      btn.classList.toggle('loading', on);
+      btn.querySelector('.btn-text').textContent = on ? 'Analysing receipt' : '✨ Split the Bill';
+    }
+
+    function showError(msg) {
+      const el = document.getElementById('alert-error');
+      document.getElementById('error-msg').textContent = msg;
+      el.style.display = 'block';
+      el.classList.add('show');
+    }
+
+    // ── Render results ─────────────────────────────────────────────────────
+    function renderResults(data) {
+      // Flags
+      const flags = data.flags || [];
+      if (flags.length) {
+        const ul = document.getElementById('flags-list');
+        ul.innerHTML = flags.map(f => `<li>${f}</li>`).join('');
+        document.getElementById('alert-flags').style.display = 'block';
+        document.getElementById('alert-flags').classList.add('show');
+      }
+
+      // Assumptions
+      const assumptions = data.assumptions || [];
+      if (assumptions.length) {
+        const ul = document.getElementById('assumptions-list');
+        ul.innerHTML = assumptions.map(a => `<li>${a}</li>`).join('');
+        document.getElementById('alert-assumptions').style.display = 'block';
+        document.getElementById('alert-assumptions').classList.add('show');
+      }
+
+      // Summary bar
+      document.getElementById('stat-grand').textContent   = rupee(data.grand_total);
+      document.getElementById('stat-paidby').textContent  = data.paid_by || '—';
+      document.getElementById('stat-people').textContent  = (data.per_person || []).length;
+
+      const recon = data.reconciliation || {};
+      const reconEl = document.getElementById('stat-recon');
+      if (recon.matches_bill) {
+        reconEl.innerHTML = `<span class="recon-badge ok">✓ Matched</span>`;
+      } else {
+        reconEl.innerHTML = `<span class="recon-badge fail">✗ Mismatch</span>`;
+      }
+
+      // Per-person table
+      const tbody = document.getElementById('breakdown-body');
+      const tfoot = document.getElementById('breakdown-foot');
+      tbody.innerHTML = '';
+
+      let sumSubtotal = 0, sumTax = 0, sumService = 0, sumDiscount = 0, sumTotal = 0;
+
+      (data.per_person || []).forEach(p => {
+        sumSubtotal  += p.subtotal       || 0;
+        sumTax       += p.tax_share      || 0;
+        sumService   += p.service_share  || 0;
+        sumDiscount  += p.discount_share || 0;
+        sumTotal     += p.total          || 0;
+
+        const itemBadges = (p.items || [])
+          .map(i => `<span>${i}</span>`)
+          .join('');
+
+        const discStr = p.discount_share
+          ? `<span class="discount-cell">${rupee(p.discount_share)}</span>`
+          : `<span style="color:var(--muted)">—</span>`;
+
+        tbody.insertAdjacentHTML('beforeend', `
+          <tr>
+            <td>
+              <div class="person-name">${p.name}</div>
+              <div class="person-items">${itemBadges}</div>
+            </td>
+            <td>${rupee(p.subtotal)}</td>
+            <td>${rupee(p.tax_share)}</td>
+            <td>${rupee(p.service_share)}</td>
+            <td>${discStr}</td>
+            <td class="total-cell">${rupee(p.total)}</td>
+          </tr>
+        `);
+      });
+
+      tfoot.innerHTML = `
+        <tr>
+          <td>Total</td>
+          <td>${rupee(sumSubtotal)}</td>
+          <td>${rupee(sumTax)}</td>
+          <td>${rupee(sumService)}</td>
+          <td>${sumDiscount ? rupee(sumDiscount) : '—'}</td>
+          <td>${rupee(data.grand_total)}</td>
+        </tr>
+      `;
+
+      // Settle-up
+      const settleList = document.getElementById('settle-list');
+      settleList.innerHTML = '';
+      const settleCard = document.getElementById('settle-card');
+      const su = data.settle_up || [];
+
+      if (su.length === 0) {
+        settleCard.style.display = 'none';
+      } else {
+        settleCard.style.display = '';
+        su.forEach(s => {
+          settleList.insertAdjacentHTML('beforeend', `
+            <div class="settle-item">
+              <div class="settle-left">
+                <span class="settle-from">${s.from}</span>
+                <span class="settle-arrow">owes →</span>
+                <span class="settle-to">${s.to}</span>
+              </div>
+              <span class="settle-amount">${rupee(s.amount)}</span>
+            </div>
+          `);
+        });
+      }
+
+      // Reconciliation detail
+      if (recon.matches_bill) {
+        document.getElementById('alert-recon-ok').style.display = 'block';
+        document.getElementById('alert-recon-ok').classList.add('show');
+      } else {
+        const detail = `Sum of person totals: ${rupee(recon.sum_of_person_totals)} · Printed grand total: ${rupee(data.grand_total)}`;
+        document.getElementById('recon-detail').textContent = detail;
+        document.getElementById('alert-recon-fail').style.display = 'block';
+        document.getElementById('alert-recon-fail').classList.add('show');
+      }
+
+      // Show results
+      const resultsEl = document.getElementById('results');
+      resultsEl.style.display = 'block';
+      resultsEl.classList.add('show');
+      resultsEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  </script>
+</body>
+</html>
