@@ -8,7 +8,7 @@
 
 ## ✨ Live Demo
 
-> 🔗 _Deployment URL will appear here after Render deployment_
+> https://fair-split--sujaldali07.replit.app/
 
 ---
 
